@@ -12,6 +12,8 @@
 typedef struct info_struct{
     int sockfd;
     struct sockaddr_in sockaddr;
+    pthread_t thr_read_send;
+    pthread_t thr_recv_print;
 } info_struct;
 
 void ipv4_sockaddr_in_setup(struct sockaddr_in* ptr_to_struct, const char* addr, uint16_t port) {
@@ -55,19 +57,23 @@ int config(struct sockaddr_in sockaddr, struct info_struct* info, char* IP, uint
     }
     info->sockfd = sock;
     info->sockaddr = sockaddr;
+    info->thr_read_send = 0;
+    info->thr_recv_print = 0;
     return 0;
 }
 
-int disconnect(int fd){
-    printf("closing socket, threads and exiting!\n");
-    if (close(fd) == -1){
-        printf("exit(): close() errno: %s\n", strerror(errno));
-        return -1;
+void disconnect(struct info_struct* info){
+    printf("Canceling thread and closing sockets!");
+    int recv_cancel = pthread_cancel(info->thr_recv_print);
+    if (recv_cancel != 0){
+        printf("pthread_cancel() error number %i\n", recv_cancel);
     }
-    printf("disconnected!\n");
-    return 0;
+    if (close(info->sockfd) == -1){
+        printf("exit(): close() errno: %s\n", strerror(errno));
+    }
+    printf("Disconnected!\n");
+    return;
 }
-
 
 void* read_send(void* struct_ptr){
     struct info_struct *info = struct_ptr;
@@ -75,11 +81,7 @@ void* read_send(void* struct_ptr){
     printf("type /dc to disconnect!\n");
     while (1){
         fgets((char* restrict)&buffer, sizeof(buffer), stdin);
-        if (buffer[0] == '/' && buffer[1] == 'd' && buffer[2] == 'c'){ //right now here for testing purposes
-            if (disconnect(info->sockfd) == -1){
-                printf("disconnect failed\n");
-                return nullptr;
-            }
+        if (strncmp(buffer, "/dc", strlen("/dc")) == 0){ 
             return info;
         }
         ssize_t sent_stuff = send(info->sockfd, buffer, sizeof(buffer), 0);
@@ -103,23 +105,26 @@ void* recv_print(void* struct_ptr){
     return info;
 }
 
-int all_init(struct info_struct info){
-    pthread_t read_send_t, recv_print_t;
-    int thread1 = pthread_create(&read_send_t, NULL, &read_send, &info);
+int all_init(struct info_struct* info){
+    pthread_t thr_read_send, thr_recv_print;
+    int thread1 = pthread_create(&thr_read_send, NULL, &read_send, info);
     if(thread1 != 0){
         printf("pthread_create() return value (thread1): %i\n", thread1);
         return -1;
     }
-    int thread2 = pthread_create(&recv_print_t, NULL, &recv_print, &info);
+    int thread2 = pthread_create(&thr_recv_print, NULL, &recv_print, info);
     if (thread2 != 0){
         printf("pthread_create() return value (thread2): %i\n", thread2);
         return -1;
     }
-    int p_join = pthread_join(read_send_t, NULL);
+    info->thr_read_send = thr_read_send;
+    info->thr_recv_print = thr_recv_print;
+    int p_join = pthread_join(thr_read_send, NULL);
     if (p_join != 0){
         printf("pthread_join() error code %i\n", p_join);
         return -1;
     }
+    disconnect(info);
     return 0;
 }
 
@@ -139,7 +144,7 @@ int main(void){
         return -1;
     }
 
-    if(all_init(info) == -1){
+    if(all_init(&info) == -1){
         printf("all_init() failed\n");
         return -1;
     }
