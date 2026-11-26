@@ -143,9 +143,17 @@ void exit_cleanup(struct info_struct* info){ //exit cleanly and cleanup
     if (accept_cancel != 0){
         printf("pthread_cancel() error number %i\n", accept_cancel);
     }
+    int thr_accept_join = pthread_join(info->thr_accept, NULL);
+    if (thr_accept_join != 0){
+        printf("pthread_join() error: %i\n", thr_accept_join);
+    }
     int server_cancel = pthread_cancel(info->thr_server);
     if (server_cancel != 0){
         printf("pthread_cancel() error number %i\n", server_cancel);
+    }
+    int thr_server_join = pthread_join(info->thr_server, NULL);
+    if (thr_server_join != 0){
+        printf("pthread_join() error: %i\n", thr_server_join);
     }
     if (close(info->sockfd) == -1){ //close the initial listening sock
         printf("close() errno: %s\n", strerror(errno));
