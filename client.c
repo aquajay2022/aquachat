@@ -68,6 +68,10 @@ void disconnect(struct info_struct* info){
     if (recv_cancel != 0){
         printf("pthread_cancel() error number %i\n", recv_cancel);
     }
+    int recv_print_join = pthread_join(info->thr_recv_print, NULL);
+    if (recv_print_join != 0){
+        printf("pthread_join() error: %i\n", recv_print_join);
+    }
     if (close(info->sockfd) == -1){
         printf("exit(): close() errno: %s\n", strerror(errno));
     }
