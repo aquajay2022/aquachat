@@ -61,6 +61,7 @@ int ipv4_lsock_setup(void* ptr_to_struct, socklen_t sockaddr_size) {
 }
 
 int config(struct sockaddr_in sockaddr, struct info_struct* info, uint16_t port) {
+    info = memset(info, 0, sizeof(&info));
     ipv4_sockaddr_in_setup(&sockaddr, "0.0.0.0", port);
     info->sockfd = ipv4_lsock_setup(&sockaddr, (socklen_t)sizeof(sockaddr));
     if (info->sockfd == -1) {
