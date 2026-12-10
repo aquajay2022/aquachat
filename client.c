@@ -50,6 +50,7 @@ int ipv4_sock_setup(const void* ptr_to_struct, socklen_t sockaddr_size) {
 }
 
 int config(struct sockaddr_in sockaddr, struct info_struct* info, char* IP, uint16_t port){
+    info = memset(info, 0, sizeof(&info));
     ipv4_sockaddr_in_setup(&sockaddr, IP, port);
     int sock = ipv4_sock_setup(&sockaddr, (socklen_t)sizeof(sockaddr));
     if (sock == -1){
@@ -82,6 +83,7 @@ void disconnect(struct info_struct* info){
 void* read_send(void* struct_ptr){
     struct info_struct *info = struct_ptr;
     char buffer[MAX_SIZE];
+    memset(buffer, 0, sizeof(buffer));
     printf("type /dc to disconnect!\n");
     while (1){
         fgets((char* restrict)&buffer, sizeof(buffer), stdin);
