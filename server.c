@@ -8,9 +8,10 @@
 #include <sys/epoll.h>
 #include <fcntl.h>
 #include <string.h>
+#include "lib_serializer/serializer.h"
 
 #define MAX_CLIENTS 16
-#define MAX_SIZE 1024 // max message size
+/*#define MAX_SIZE 1024*/
 
 /*this struct exists to pass info for the accept_loop(), server_init() functions*/
 typedef struct info_struct {
@@ -187,15 +188,17 @@ int recv_check(struct info_struct* info, struct epoll_event event, int received_
 }
 
 int message_handler(struct info_struct* info, struct epoll_event event) {
-    char message[MAX_SIZE];
-    int received_bytes = recv(event.data.fd, message, sizeof(message), 0);
+    struct message_t message;
+    char buffer[MAX_MESSAGE_SIZE+MAX_USERNAME_SIZE+MAX_UINT_CHARS];
+    int received_bytes = recv(event.data.fd, buffer, sizeof(buffer), 0);
     if (recv_check(info, event, received_bytes) == -1) {
         return -1;
     }
-    printf("received message!: %s\n", message);
+    deserialize(buffer, sizeof(buffer), &message);
+    printf("Sender: %s\nMessage: %sFlags: %i\n", message.username, message.message, message.flags);
     for (int i = 0; i < MAX_CLIENTS; ++i) {
         if (info->sockfd_list[i] != event.data.fd && info->sockfd_list[i] != -1) {
-            if (send(info->sockfd_list[i], &message, sizeof(message), 0) == -1) {
+            if (send(info->sockfd_list[i], &buffer, sizeof(buffer), 0) == -1) {
                 printf("send() errno: %s\n", strerror(errno));
                 return 0;
             }
