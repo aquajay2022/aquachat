@@ -6,8 +6,7 @@
 #include <unistd.h>
 #include <pthread.h>
 #include <string.h>
-
-#define MAX_SIZE 1024
+#include "lib_serializer/serializer.h"
 
 typedef struct info_struct{
     int sockfd;
@@ -80,16 +79,36 @@ void disconnect(struct info_struct* info){
     return;
 }
 
+void get_username(struct message_t* message){
+    char username_input[MAX_USERNAME_SIZE+1];
+    memset(username_input, 0, sizeof(username_input));
+    getchar(); //get rid of the \n floating around in stdin
+    printf("Input your username (max 20 characters): ");
+    if (fgets((char* restrict)&username_input, sizeof(username_input), stdin) == NULL){
+        printf("fgets() errno (couldn't get username): %s\n", strerror(errno));
+        return;
+    }
+    int len = strlen(username_input);
+    *(username_input + len - 1) = 0;
+    strcpy(message->username, username_input);
+    return;
+}
+
 void* read_send(void* struct_ptr){
     struct info_struct *info = struct_ptr;
-    char buffer[MAX_SIZE];
+    struct message_t message;
+    char buffer[MAX_MESSAGE_SIZE+MAX_USERNAME_SIZE+MAX_UINT_CHARS];
     memset(buffer, 0, sizeof(buffer));
+    memset(&message, 0, sizeof(message));
+    get_username(&message);
     printf("type /dc to disconnect!\n");
     while (1){
-        fgets((char* restrict)&buffer, sizeof(buffer), stdin);
-        if (strncmp(buffer, "/dc", strlen("/dc")) == 0){ 
+        message.flags = 69; // I like this number
+        fgets((char* restrict)&message.message, sizeof(message.message), stdin);
+        if (strncmp(message.message, "/dc", strlen("/dc")) == 0){ 
             return info;
         }
+        serialize(buffer, sizeof(buffer), message);
         ssize_t sent_stuff = send(info->sockfd, buffer, sizeof(buffer), 0);
         if (sent_stuff == -1){
             printf("send() errno %s\n", strerror(errno));
@@ -101,12 +120,16 @@ void* read_send(void* struct_ptr){
 
 void* recv_print(void* struct_ptr){
     struct info_struct *info = struct_ptr;
-    char buffer[MAX_SIZE];
+    struct message_t message;
+    memset(&message, 0, sizeof(message));
+    char buffer[MAX_MESSAGE_SIZE+MAX_USERNAME_SIZE+MAX_UINT_CHARS];
     while (1){
         if (recv(info->sockfd, buffer, sizeof(buffer), 0) == -1){
             return nullptr;
         }
-        printf("%s", buffer);
+        deserialize(buffer, sizeof(buffer), &message);
+        printf("%s says: %s", message.username, message.message);
+        printf("flags: %i\n", message.flags);
     }
     return info;
 }
