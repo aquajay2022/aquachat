@@ -78,16 +78,13 @@ int config(struct sockaddr_in sockaddr, struct info_struct* info, uint16_t port)
         printf("epoll errno: %s\n", strerror(errno));
         return -1;
     }
-    info->thr_server = 0;
-    info->thr_accept = 0;
-    info->thr_terminal = 0;
     return 0;
 }
 
 /*will probaby be ran in a seperate thread?*/
-void* accept_loop(void* ptr) {
+void* accept_loop(void* struct_ptr) {
     printf("accept_loop()\n");
-    struct info_struct* info = ptr;
+    struct info_struct* info = struct_ptr;
     for (int i = 0; i < MAX_CLIENTS; ++i) {
         struct epoll_event event;
         event.events = EPOLLIN | EPOLLET;
@@ -114,7 +111,7 @@ void* accept_loop(void* ptr) {
     }
 
     printf("All slots full!\n");
-    return ptr;
+    return info;
 }
 
 //close the sockfd and remove from connected list
@@ -139,6 +136,24 @@ int remove_sock(struct info_struct* info, int fd) {
     return 0;
 }
 
+void exit_relay(struct info_struct* info){
+    struct message_t message;
+    char buffer[MAX_MESSAGE_SIZE+MAX_USERNAME_SIZE+MAX_UINT_CHARS];
+    memset(&message, 0, sizeof(message));
+    memset(buffer, 0, sizeof(buffer));
+    message.flags = 42069; //server exit code, for now
+    serialize(buffer, sizeof(buffer), message);
+    for (int i = 0; i < MAX_CLIENTS; ++i){
+        if (info->sockfd_list[i] != -1){
+            if (send(info->sockfd_list[i], buffer, sizeof(buffer), 0) == -1){
+                printf("send() errno: %s\n", strerror(errno));
+            }
+            close(info->sockfd_list[i]);
+        } 
+    }
+    return;
+}
+
 void exit_cleanup(struct info_struct* info){ //exit cleanly and cleanup
     printf("Exiting and cleaning up!\n");
     int accept_cancel = pthread_cancel(info->thr_accept);
@@ -160,11 +175,7 @@ void exit_cleanup(struct info_struct* info){ //exit cleanly and cleanup
     if (close(info->sockfd) == -1){ //close the initial listening sock
         printf("close() errno: %s\n", strerror(errno));
     }
-    for (int i = 0; i < MAX_CLIENTS; ++i){
-        if (info->sockfd_list[i] != -1){
-            close(info->sockfd_list[i]);
-        } 
-    }
+    exit_relay(info);
     if (close(info->epollfd) == -1){
         printf("close() errno: %s\n", strerror(errno));
     }
@@ -182,28 +193,33 @@ int recv_check(struct info_struct* info, struct epoll_event event, int received_
             printf("remove_sock() called, sockfd: %i\n", event.data.fd);
             return -1;
         }
-        return 0;
+        return 1;
     }
     return 0;
+}
+
+void relay_message(struct info_struct* info, struct epoll_event event, char* buffer, size_t buffer_size){
+    for (int i = 0; i < MAX_CLIENTS; ++i) {
+        if (info->sockfd_list[i] != event.data.fd && info->sockfd_list[i] != -1) {
+            if (send(info->sockfd_list[i], buffer, buffer_size, 0) == -1) {
+                printf("send() errno: %s\n", strerror(errno));
+                return;
+            }
+        }
+    }
+    return;
 }
 
 int message_handler(struct info_struct* info, struct epoll_event event) {
     struct message_t message;
     char buffer[MAX_MESSAGE_SIZE+MAX_USERNAME_SIZE+MAX_UINT_CHARS];
     int received_bytes = recv(event.data.fd, buffer, sizeof(buffer), 0);
-    if (recv_check(info, event, received_bytes) == -1) {
-        return -1;
+    if (recv_check(info, event, received_bytes) != 0) {
+        return 0;
     }
     deserialize(buffer, sizeof(buffer), &message);
-    printf("Sender: %s\nMessage: %sFlags: %i\n", message.username, message.message, message.flags);
-    for (int i = 0; i < MAX_CLIENTS; ++i) {
-        if (info->sockfd_list[i] != event.data.fd && info->sockfd_list[i] != -1) {
-            if (send(info->sockfd_list[i], &buffer, sizeof(buffer), 0) == -1) {
-                printf("send() errno: %s\n", strerror(errno));
-                return 0;
-            }
-        }
-    }
+    printf("Sender: %s\nMessage: %sFlags: %i\n\n", message.username, message.message, message.flags);
+    relay_message(info, event, buffer, sizeof(buffer));
     return 0;
 }
 
