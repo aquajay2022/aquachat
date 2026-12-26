@@ -9,9 +9,6 @@ This project initially started after me learning sockets in C, but evolved to a 
 The TODO list might expand, but for now I'm keeping it simple, as I want to keep it simple and not expand on the ideas in it too much, fixing issues as I encounter them.
 
 
-For now I will start to work on a serializer/deserializer that will later be implemented into this, after that I will probably refactor this even more, to check for epoll edge cases and so on, for now I'm happy with the progress made here. (Complete at a basic, working stage), serializer repo can be found at: https://github.com/aquajay2022/lib_serializer
-
-# Issues
- With the latest commit to the client.c file, I have broken how the /dc feature functions, will fix it in the span of today
+For now I will start to work on a serializer/deserializer that will later be implemented into this, after that I will probably refactor this even more, to check for epoll edge cases and so on, for now I'm happy with the progress made here. (Complete at a basic, working stage), serializer repo can be found at: https://github.com/aquajay2022/
 
 Thank you for your passion and support.
