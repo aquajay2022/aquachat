@@ -60,15 +60,27 @@ int config(struct sockaddr_in sockaddr, struct info_struct* info, char* IP, uint
     return 0;
 }
 
-void disconnect(struct info_struct* info){
+void disconnect(struct info_struct* info, pthread_t caller){
     printf("Canceling thread and closing sockets!");
-    int send_cancel = pthread_cancel(info->thr_read_send);
-    if (send_cancel != 0){
-        printf("pthread_cancel() error number %i\n", send_cancel);
+    if (pthread_equal(info->thr_recv_print, caller) == 0){
+        int recv_print_cancel = pthread_cancel(info->thr_recv_print);
+        if (recv_print_cancel != 0){
+            printf("pthread_cancel() error number %i\n", recv_print_cancel);
+        }
+        int recv_print_join = pthread_join(info->thr_recv_print, NULL);
+        if (recv_print_join != 0){
+            printf("pthread_join() error: %i\n", recv_print_join);
+        }
     }
-    int read_send_join = pthread_join(info->thr_read_send, NULL);
-    if (read_send_join != 0){
-        printf("pthread_join() error: %i\n", read_send_join);
+    if (pthread_equal(info->thr_read_send, caller) == 0){
+        int read_send_cancel = pthread_cancel(info->thr_read_send);
+        if (read_send_cancel != 0){
+            printf("pthread_cancel() error number %i\n", read_send_cancel);
+        }
+        int read_send_join = pthread_join(info->thr_read_send, NULL);
+        if (read_send_join != 0){
+            printf("pthread_join() error: %i\n", read_send_join);
+        }
     }
     if (close(info->sockfd) == -1){
         printf("exit(): close() errno: %s\n", strerror(errno));
@@ -99,12 +111,12 @@ void* read_send(void* struct_ptr){
     memset(buffer, 0, sizeof(buffer));
     memset(&message, 0, sizeof(message));
     get_username(&message);
-    //the fuck
     printf("type /dc to disconnect!\n");
     while (1){
-        message.flags = 69; // I like this number
+        message.flags = 69;
         fgets((char* restrict)&message.message, sizeof(message.message), stdin);
-        if (strncmp(message.message, "/dc", strlen("/dc")) == 0){ 
+        if (strncmp(message.message, "/dc", strlen("/dc")) == 0){
+            disconnect(info, info->thr_read_send);
             return info;
         }
         serialize(buffer, sizeof(buffer), message);
@@ -129,11 +141,10 @@ void* recv_print(void* struct_ptr){
         deserialize(buffer, sizeof(buffer), &message);
         if (message.flags == 42069){ //42069 is the server exit code
             printf("Server has exited!\n");
-            disconnect(info);
+            disconnect(info, info->thr_recv_print);
             return info;
         }
-        printf("%s says: %s", message.username, message.message);
-        printf("flags: %i\n", message.flags);
+        printf("%s: %s", message.username, message.message);
     }
     return info;
 }
@@ -157,7 +168,6 @@ int all_init(struct info_struct* info){
         printf("pthread_join() error code %i\n", p_join);
         return -1;
     }
-    disconnect(info);
     return 0;
 }
 
