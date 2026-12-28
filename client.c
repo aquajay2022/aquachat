@@ -60,27 +60,39 @@ int config(struct sockaddr_in sockaddr, struct info_struct* info, char* IP, uint
     return 0;
 }
 
-void disconnect(struct info_struct* info, pthread_t caller){
-    printf("Canceling thread and closing sockets!");
-    if (pthread_equal(info->thr_recv_print, caller) == 0){
-        int recv_print_cancel = pthread_cancel(info->thr_recv_print);
-        if (recv_print_cancel != 0){
-            printf("pthread_cancel() error number %i\n", recv_print_cancel);
-        }
-        int recv_print_join = pthread_join(info->thr_recv_print, NULL);
-        if (recv_print_join != 0){
-            printf("pthread_join() error: %i\n", recv_print_join);
-        }
+void quit(struct info_struct* info){
+    int detach_read_send = pthread_detach(info->thr_read_send);
+    if (detach_read_send != 0){
+        printf("pthread_detach error code %s\n", strerror(detach_read_send));
     }
-    if (pthread_equal(info->thr_read_send, caller) == 0){
-        int read_send_cancel = pthread_cancel(info->thr_read_send);
-        if (read_send_cancel != 0){
-            printf("pthread_cancel() error number %i\n", read_send_cancel);
-        }
-        int read_send_join = pthread_join(info->thr_read_send, NULL);
-        if (read_send_join != 0){
-            printf("pthread_join() error: %i\n", read_send_join);
-        }
+    int read_send_cancel = pthread_cancel(info->thr_read_send);
+    if (read_send_cancel != 0){
+        printf("pthread_cancel() error code: %i\n", read_send_cancel);
+    }
+    int read_send_join = pthread_join(info->thr_read_send, NULL);
+    if (read_send_join != 0){
+        printf("pthread_join() error code: %i\n", read_send_join);
+    }
+    return;
+}
+
+void cleanup(struct info_struct* info){
+    printf("Canceling thread and closing sockets!");
+    int read_send_cancel = pthread_cancel(info->thr_read_send);
+    if (read_send_cancel != 0){
+        printf("pthread_cancel() error code: %i\n", read_send_cancel);
+    }
+    int read_send_join = pthread_join(info->thr_read_send, NULL);
+    if (read_send_join != 0){
+        printf("pthread_join() error code: %i\n", read_send_join);
+    }
+    int recv_print_cancel = pthread_cancel(info->thr_recv_print);
+    if (recv_print_cancel != 0){
+        printf("pthread_cancel() error code: %i\n", recv_print_cancel);
+    }
+    int recv_print_join = pthread_join(info->thr_recv_print, NULL);
+    if (recv_print_join != 0){
+        printf("pthread_join() error code: %i\n", recv_print_join);
     }
     if (close(info->sockfd) == -1){
         printf("exit(): close() errno: %s\n", strerror(errno));
@@ -116,7 +128,6 @@ void* read_send(void* struct_ptr){
         message.flags = 69;
         fgets((char* restrict)&message.message, sizeof(message.message), stdin);
         if (strncmp(message.message, "/dc", strlen("/dc")) == 0){
-            disconnect(info, info->thr_read_send);
             return info;
         }
         serialize(buffer, sizeof(buffer), message);
@@ -134,18 +145,15 @@ void* recv_print(void* struct_ptr){
     struct message_t message;
     memset(&message, 0, sizeof(message));
     char buffer[MAX_MESSAGE_SIZE+MAX_USERNAME_SIZE+MAX_UINT_CHARS];
-    while (1){
+    while (message.flags != 42069){ //42069 is the server exit code
         if (recv(info->sockfd, buffer, sizeof(buffer), 0) == -1){
             return nullptr;
         }
         deserialize(buffer, sizeof(buffer), &message);
-        if (message.flags == 42069){ //42069 is the server exit code
-            printf("Server has exited!\n");
-            disconnect(info, info->thr_recv_print);
-            return info;
-        }
         printf("%s: %s", message.username, message.message);
     }
+    printf("Server has exited!\n");
+    quit(info);
     return info;
 }
 
@@ -163,11 +171,12 @@ int all_init(struct info_struct* info){
     }
     info->thr_read_send = thr_read_send;
     info->thr_recv_print = thr_recv_print;
-    int p_join = pthread_join(thr_recv_print, NULL);
-    if (p_join != 0){
-        printf("pthread_join() error code %i\n", p_join);
+    int join_read_send = pthread_join(thr_read_send, NULL);
+    if (join_read_send != 0){
+        printf("pthread_join() error code %i\n", join_read_send);
         return -1;
     }
+    cleanup(info);
     return 0;
 }
 
