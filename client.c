@@ -8,6 +8,8 @@
 #include <string.h>
 #include "lib_serializer/serializer.h"
 
+#define SERVER_EXIT 42069
+
 typedef struct info_struct{
     int sockfd;
     struct sockaddr_in sockaddr;
@@ -111,7 +113,7 @@ void get_username(struct message_t* message){
         return;
     }
     int len = strlen(username_input);
-    *(username_input + len - 1) = 0;
+    *(username_input + len - 1) = 0; //removes the newline from the username_input string
     strcpy(message->username, username_input);
     return;
 }
@@ -145,7 +147,7 @@ void* recv_print(void* struct_ptr){
     struct message_t message;
     memset(&message, 0, sizeof(message));
     char buffer[MAX_MESSAGE_SIZE+MAX_USERNAME_SIZE+MAX_UINT_CHARS];
-    while (message.flags != 42069){ //42069 is the server exit code
+    while (message.flags != SERVER_EXIT){
         if (recv(info->sockfd, buffer, sizeof(buffer), 0) == -1){
             return nullptr;
         }
