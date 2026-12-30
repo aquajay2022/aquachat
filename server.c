@@ -11,7 +11,7 @@
 #include "lib_serializer/serializer.h"
 
 #define MAX_CLIENTS 16
-/*#define MAX_SIZE 1024*/
+#define SERVER_EXIT 42069
 
 /*this struct exists to pass info for the accept_loop(), server_init() functions*/
 typedef struct info_struct {
@@ -141,7 +141,7 @@ void exit_relay(struct info_struct* info){
     char buffer[MAX_MESSAGE_SIZE+MAX_USERNAME_SIZE+MAX_UINT_CHARS];
     memset(&message, 0, sizeof(message));
     memset(buffer, 0, sizeof(buffer));
-    message.flags = 42069; //server exit code, for now
+    message.flags = SERVER_EXIT; //server exit code, for now
     serialize(buffer, sizeof(buffer), message);
     for (int i = 0; i < MAX_CLIENTS; ++i){
         if (info->sockfd_list[i] != -1){
@@ -288,7 +288,6 @@ int all_init(struct info_struct* info) {
 }
 
 int main(void) {
-    errno = 0;
     uint16_t port;
 
     printf("Enter port to host on: ");
